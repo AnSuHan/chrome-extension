@@ -21,7 +21,24 @@ this ships with the extension — the upload package contains only
 | Store icon | `../icons/icon128.png` |
 | Privacy policy URL | <https://ansuhan.github.io/chrome-extension/tabinet/privacy.html> (source: `docs/tabinet/privacy.html`) |
 
-## Building the upload package
+## Publishing with ash-update
+
+The repo root `ash-update.json` registers Tabinet for
+[ash-update](https://github.com/AshModule/ash-update-module) (private). One command checks the
+version against the store, builds the zip below, uploads it and submits it for review:
+
+```bash
+cd <repo root>
+ash-update status tabinet            # store vs. local version
+ash-update deploy tabinet --dry-run  # checks only
+ash-update deploy tabinet            # upload + submit for review
+```
+
+It authenticates with a service account key in `~/.ash-update/chrome-webstore.json` (never in
+the repo). Bump `manifest.json` and add the CHANGELOG entry first; the store rejects a version
+that is not higher than the published or submitted one.
+
+## Building the upload package (manual)
 
 The zip is a build artifact and is git-ignored (`dist/`). From the repo root:
 

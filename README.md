@@ -11,6 +11,21 @@ folder and is loaded independently.
 
 ---
 
+## Publishing to the Chrome Web Store
+
+`ash-update.json` registers each extension for [ash-update](https://github.com/AshModule/ash-update-module) (private).
+After bumping `manifest.json` and the CHANGELOG, one command checks the version against the store,
+builds the zip, uploads it and submits it for review — no dashboard, no sign-in:
+
+```bash
+ash-update status tabinet
+ash-update deploy tabinet
+```
+
+Details: [Tabinet/info/README.md](./Tabinet/info/README.md#publishing-with-ash-update).
+
+---
+
 ## How to load & test an extension (Chrome)
 
 Chrome extensions in this repo are unpacked Manifest V3 extensions — no build
