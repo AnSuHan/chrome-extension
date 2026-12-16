@@ -22,6 +22,10 @@ ash-update status tabinet
 ash-update deploy tabinet
 ```
 
+**Automatic:** `.github/workflows/tabinet-deploy.yml` runs the Tabinet tests on every PR, and on `main`
+ships a bumped version by itself (tests → upload → submit for review). A push that does not raise the
+version is skipped. It needs the repo secrets `ASH_UPDATE_MODULE_TOKEN` and `ASH_UPDATE_CWS_CREDENTIALS`.
+
 Details: [Tabinet/info/README.md](./Tabinet/info/README.md#publishing-with-ash-update).
 
 ---

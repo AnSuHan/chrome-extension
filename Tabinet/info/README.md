@@ -38,6 +38,26 @@ It authenticates with a service account key in `~/.ash-update/chrome-webstore.js
 the repo). Bump `manifest.json` and add the CHANGELOG entry first; the store rejects a version
 that is not higher than the published or submitted one.
 
+### Automatic deploy (GitHub Actions)
+
+`.github/workflows/tabinet-deploy.yml` does the same on its own:
+
+- **Every PR touching `Tabinet/`**: runs `node Tabinet/test/run.mjs` and checks that the manifest version
+  has a `## [x.y.z]` CHANGELOG entry.
+- **Push to `main`**: the same checks, then `ash-update deploy tabinet --strict-changelog --skip-if-current`.
+  A new version is uploaded and submitted for review; an unchanged version is skipped. If an older
+  version is still in review, the run stops so you can decide (`ash-update cancel tabinet`).
+- **Actions > Tabinet > Run workflow**: manual run, checks only by default (untick *dry run* to ship).
+
+So a release is: `ash-update bump tabinet --note "..."` → fill in the CHANGELOG → commit → merge to `main`.
+
+Repo secrets (Settings > Secrets and variables > Actions):
+
+| Secret | Value |
+|---|---|
+| `ASH_UPDATE_MODULE_TOKEN` | read-only token for the private `AshModule/ash-update-module` (fine-grained PAT, Contents: Read) |
+| `ASH_UPDATE_CWS_CREDENTIALS` | the whole content of `~/.ash-update/chrome-webstore.json` |
+
 ## Building the upload package (manual)
 
 The zip is a build artifact and is git-ignored (`dist/`). From the repo root:
