@@ -1,0 +1,12 @@
+{
+  "apps": {
+    "tabinet": {
+      "platform": "chrome",
+      "dir": "Tabinet",
+      "itemId": "caklbkjijocecbgojdfnjechlfbdcdpl",
+      "publisherId": "db601dc7-b866-44aa-88ad-3ef0f37cc8bc",
+      "include": ["manifest.json", "_locales", "icons", "src"],
+      "changelog": "Tabinet/CHANGELOG.md"
+    }
+  }
+}

@@ -1,0 +1,79 @@
+# Tabinet: test on every PR / push, and on main ship a bumped version to the Chrome Web Store.
+#
+# Flow: `ash-update bump tabinet --note "..."` -> commit -> merge to main
+#       -> tests -> ash-update uploads the zip and submits it for review (PENDING_REVIEW).
+# A push that does not raise manifest.json's version is skipped (not a failure).
+#
+# Needs two repo secrets (Settings > Secrets and variables > Actions):
+#   ASH_UPDATE_MODULE_TOKEN     read-only token for AshModule/ash-update-module (private)
+#   TABINET_CWS_CREDENTIALS     Tabinet's Chrome Web Store service account key JSON
+#                               (falls back to a shared ASH_UPDATE_CWS_CREDENTIALS if unset)
+# Details: https://github.com/AshModule/ash-update-module/blob/main/docs/CI.md
+name: Tabinet
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Tabinet/**"
+      - "ash-update.json"
+      - ".github/workflows/tabinet-deploy.yml"
+  pull_request:
+    paths:
+      - "Tabinet/**"
+      - "ash-update.json"
+      - ".github/workflows/tabinet-deploy.yml"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Checks only (no upload)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Tests
+        run: node Tabinet/test/run.mjs
+      - name: Version has a CHANGELOG entry
+        run: |
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            const v = JSON.parse(readFileSync("Tabinet/manifest.json", "utf8")).version;
+            const log = readFileSync("Tabinet/CHANGELOG.md", "utf8");
+            if (!log.includes(`## [${v}]`)) {
+              console.error(`::error file=Tabinet/CHANGELOG.md::no "## [${v}]" entry for manifest version ${v}`);
+              process.exit(1);
+            }
+            console.log(`manifest ${v} has a CHANGELOG entry`);
+          '
+
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: tabinet-deploy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: AshModule/ash-update-module
+          ref: main
+          token: ${{ secrets.ASH_UPDATE_MODULE_TOKEN }}
+          path: .ash-update-module
+      - id: ship
+        uses: ./.ash-update-module
+        with:
+          app: tabinet
+          args: ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && '--strict-changelog --dry-run' || '--strict-changelog' }}
+          chrome-credentials: ${{ secrets.TABINET_CWS_CREDENTIALS || secrets.ASH_UPDATE_CWS_CREDENTIALS }}

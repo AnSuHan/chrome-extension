@@ -21,7 +21,50 @@ this ships with the extension — the upload package contains only
 | Store icon | `../icons/icon128.png` |
 | Privacy policy URL | <https://ansuhan.github.io/chrome-extension/tabinet/privacy.html> (source: `docs/tabinet/privacy.html`) |
 
-## Building the upload package
+## Publishing with ash-update
+
+The repo root `ash-update.json` registers Tabinet for
+[ash-update](https://github.com/AshModule/ash-update-module) (private). One command checks the
+version against the store, builds the zip below, uploads it and submits it for review:
+
+```bash
+cd <repo root>
+ash-update status tabinet            # store vs. local version
+ash-update deploy tabinet --dry-run  # checks only
+ash-update deploy tabinet            # upload + submit for review
+```
+
+It authenticates with Tabinet's own service account key, kept outside the repo:
+
+```bash
+ash-update keys tabinet set chrome ~/Downloads/key.json  # -> ~/.ash-update/projects/tabinet/chrome-webstore.json
+ash-update keys tabinet                                  # where each key is found (never prints it)
+```
+
+The old shared `~/.ash-update/chrome-webstore.json` still works when Tabinet has no key of its own. Bump `manifest.json` and add the CHANGELOG entry first; the store rejects a version
+that is not higher than the published or submitted one.
+
+### Automatic deploy (GitHub Actions)
+
+`.github/workflows/tabinet-deploy.yml` does the same on its own:
+
+- **Every PR touching `Tabinet/`**: runs `node Tabinet/test/run.mjs` and checks that the manifest version
+  has a `## [x.y.z]` CHANGELOG entry.
+- **Push to `main`**: the same checks, then `ash-update deploy tabinet --strict-changelog --skip-if-current`.
+  A new version is uploaded and submitted for review; an unchanged version is skipped. If an older
+  version is still in review, the run stops so you can decide (`ash-update cancel tabinet`).
+- **Actions > Tabinet > Run workflow**: manual run, checks only by default (untick *dry run* to ship).
+
+So a release is: `ash-update bump tabinet --note "..."` → fill in the CHANGELOG → commit → merge to `main`.
+
+Repo secrets (Settings > Secrets and variables > Actions):
+
+| Secret | Value |
+|---|---|
+| `ASH_UPDATE_MODULE_TOKEN` | read-only token for the private `AshModule/ash-update-module` (fine-grained PAT, Contents: Read) |
+| `TABINET_CWS_CREDENTIALS` | the whole content of `~/.ash-update/projects/tabinet/chrome-webstore.json` (a shared `ASH_UPDATE_CWS_CREDENTIALS` is used if this is unset) |
+
+## Building the upload package (manual)
 
 The zip is a build artifact and is git-ignored (`dist/`). From the repo root:
 
