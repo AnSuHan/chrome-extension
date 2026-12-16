@@ -6,7 +6,8 @@
 #
 # Needs two repo secrets (Settings > Secrets and variables > Actions):
 #   ASH_UPDATE_MODULE_TOKEN     read-only token for AshModule/ash-update-module (private)
-#   ASH_UPDATE_CWS_CREDENTIALS  Chrome Web Store service account key JSON
+#   TABINET_CWS_CREDENTIALS     Tabinet's Chrome Web Store service account key JSON
+#                               (falls back to a shared ASH_UPDATE_CWS_CREDENTIALS if unset)
 # Details: https://github.com/AshModule/ash-update-module/blob/main/docs/CI.md
 name: Tabinet
 
@@ -75,4 +76,4 @@ jobs:
         with:
           app: tabinet
           args: ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && '--strict-changelog --dry-run' || '--strict-changelog' }}
-          chrome-credentials: ${{ secrets.ASH_UPDATE_CWS_CREDENTIALS }}
+          chrome-credentials: ${{ secrets.TABINET_CWS_CREDENTIALS || secrets.ASH_UPDATE_CWS_CREDENTIALS }}

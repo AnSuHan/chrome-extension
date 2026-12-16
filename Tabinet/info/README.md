@@ -34,8 +34,14 @@ ash-update deploy tabinet --dry-run  # checks only
 ash-update deploy tabinet            # upload + submit for review
 ```
 
-It authenticates with a service account key in `~/.ash-update/chrome-webstore.json` (never in
-the repo). Bump `manifest.json` and add the CHANGELOG entry first; the store rejects a version
+It authenticates with Tabinet's own service account key, kept outside the repo:
+
+```bash
+ash-update keys tabinet set chrome ~/Downloads/key.json  # -> ~/.ash-update/projects/tabinet/chrome-webstore.json
+ash-update keys tabinet                                  # where each key is found (never prints it)
+```
+
+The old shared `~/.ash-update/chrome-webstore.json` still works when Tabinet has no key of its own. Bump `manifest.json` and add the CHANGELOG entry first; the store rejects a version
 that is not higher than the published or submitted one.
 
 ### Automatic deploy (GitHub Actions)
@@ -56,7 +62,7 @@ Repo secrets (Settings > Secrets and variables > Actions):
 | Secret | Value |
 |---|---|
 | `ASH_UPDATE_MODULE_TOKEN` | read-only token for the private `AshModule/ash-update-module` (fine-grained PAT, Contents: Read) |
-| `ASH_UPDATE_CWS_CREDENTIALS` | the whole content of `~/.ash-update/chrome-webstore.json` |
+| `TABINET_CWS_CREDENTIALS` | the whole content of `~/.ash-update/projects/tabinet/chrome-webstore.json` (a shared `ASH_UPDATE_CWS_CREDENTIALS` is used if this is unset) |
 
 ## Building the upload package (manual)
 
