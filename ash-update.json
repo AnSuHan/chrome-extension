@@ -5,8 +5,25 @@
       "dir": "Tabinet",
       "itemId": "caklbkjijocecbgojdfnjechlfbdcdpl",
       "publisherId": "db601dc7-b866-44aa-88ad-3ef0f37cc8bc",
-      "include": ["manifest.json", "_locales", "icons", "src"],
+      "include": [
+        "manifest.json",
+        "_locales",
+        "icons",
+        "src"
+      ],
       "changelog": "Tabinet/CHANGELOG.md"
+    },
+    "tabinet-github": {
+      "platform": "github",
+      "packFrom": "tabinet",
+      "versionFile": "Tabinet/manifest.json",
+      "changelog": "Tabinet/CHANGELOG.md",
+      "title": "Tabinet v{version}",
+      "assets": [
+        {
+          "file": "dist/Tabinet-v{version}.zip"
+        }
+      ]
     }
   }
 }
