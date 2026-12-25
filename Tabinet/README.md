@@ -3,7 +3,7 @@
 **Tab + Cabinet** — group, save, and restore your tabs. A Safari-style tab-group
 manager for Chrome (Manifest V3).
 
-Current version: **1.2.0** — see [CHANGELOG.md](CHANGELOG.md) for the release
+Current version: **1.2.1** — see [CHANGELOG.md](CHANGELOG.md) for the release
 history and known limitations.
 
 ## What it does
@@ -28,8 +28,9 @@ side.
 - **Live workspace sync** — while a group is the active workspace, browsing in it
   (navigating, opening, closing, reordering tabs) is mirrored straight back into
   the saved group, so it always reflects where you actually are — including the
-  URL a login flow lands on. Close *all* of a workspace's tabs and Tabinet loads
-  another group instead of letting the window (and Chrome) close.
+  URL a login flow lands on. Close *all* of a workspace's tabs and Tabinet brings
+  back another workspace that is still loaded in the window, if there is one —
+  it never opens a saved group you didn't ask for.
 - **Rename / recolor inline** — **double-click a group's name** (or click the ✎)
   to rename it right in the sidebar; **click the color dot** for a quick palette.
 - **Edit tabs right in the list**:

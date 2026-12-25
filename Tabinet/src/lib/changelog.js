@@ -9,6 +9,36 @@
  */
 export const CHANGELOG = [
   {
+    version: "1.2.1",
+    date: "2026-12-25",
+    notes: [
+      {
+        type: "fixed",
+        text: {
+          en: "Closed tabs no longer come back: closing (or deleting) the workspace on screen used to open another saved group on its own — usually the shared Backup, which grew each time. Now Tabinet only brings back a workspace that is still loaded in the window, and otherwise opens nothing.",
+          ko: "닫은 탭이 다시 열리던 문제 해결: 보고 있는 워크스페이스를 닫거나 지우면 다른 저장 그룹(대개 공용 백업, 열릴 때마다 커짐)을 저절로 열었습니다. 이제 창에 로드된 다른 워크스페이스만 다시 보여 주고, 없으면 아무것도 열지 않습니다.",
+          ja: "閉じたタブが再び開く問題を修正：表示中のワークスペースを閉じる（または削除する）と、別の保存グループ（多くは共通のバックアップで、開くたびに増加）が勝手に開いていました。今後はウィンドウに読み込み済みの別のワークスペースだけを表示し、なければ何も開きません。",
+        },
+      },
+      {
+        type: "fixed",
+        text: {
+          en: "Renaming or recolouring a workspace now updates its live tab group too, so after a restart it is reconnected instead of opening a second copy.",
+          ko: "워크스페이스 이름·색을 바꾸면 떠 있는 탭 그룹에도 반영되어, 재시작 후 사본이 새로 열리지 않고 다시 연결됩니다.",
+          ja: "ワークスペースの名前や色を変えると表示中のタブグループにも反映され、再起動後に2つ目のコピーが開かず再接続されます。",
+        },
+      },
+      {
+        type: "fixed",
+        text: {
+          en: "Opening the same group again from the editor no longer stacks a duplicate of every tab, and two windows switching at once no longer lose track of their workspaces.",
+          ko: "편집기에서 같은 그룹을 다시 열어도 탭이 중복으로 쌓이지 않고, 두 창에서 동시에 전환해도 워크스페이스 기록이 사라지지 않습니다.",
+          ja: "エディタで同じグループを再度開いてもタブが重複せず、2つのウィンドウで同時に切り替えてもワークスペースの記録が失われません。",
+        },
+      },
+    ],
+  },
+  {
     version: "1.2.0",
     date: "2026-11-13",
     notes: [
