@@ -34,6 +34,7 @@ const suites = [
   "snapshot.test.mjs",
   "worker.test.mjs",
   "groups.test.mjs",
+  "tabs.test.mjs",
 ];
 let failed = 0;
 for (const suite of suites) {

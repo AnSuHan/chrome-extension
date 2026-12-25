@@ -210,16 +210,16 @@ async function getActiveGroup(windowId) {
 }
 
 async function setActiveGroup(windowId, id) {
-  const map = await getActiveMap();
-  map[windowId] = id;
-  await chrome.storage.local.set({ [ACTIVE_KEY]: map });
+  await mutateWs(ACTIVE_KEY, (map) => {
+    map[windowId] = id;
+  });
 }
 
 async function clearActiveGroup(windowId) {
-  const map = await getActiveMap();
-  if (!(windowId in map)) return;
-  delete map[windowId];
-  await chrome.storage.local.set({ [ACTIVE_KEY]: map });
+  await mutateWs(ACTIVE_KEY, (map) => {
+    if (!(windowId in map)) return false;
+    delete map[windowId];
+  });
 }
 
 // Windows currently mid-switch: their tab churn must not trigger live-sync,
@@ -275,15 +275,32 @@ async function getAllWs(key) {
   return data[key] ?? {};
 }
 
+// Every write to the bookkeeping maps is a read-modify-write of ONE object that
+// holds all windows. Two of them interleaving (a switch, live sync's stale-id
+// cleanup, a window closing, startup adoption) let the later write put back
+// what the earlier one changed — a workspace's group mapping could vanish, and
+// the next switch opened that workspace a second time. One queue for all of
+// them makes each update atomic.
+let bookkeeping = Promise.resolve();
+function mutateWs(key, fn) {
+  const run = bookkeeping.then(async () => {
+    const all = await getAllWs(key);
+    const next = fn(all);
+    if (next !== false) await chrome.storage.local.set({ [key]: all });
+  });
+  bookkeeping = run.catch(() => {});
+  return run;
+}
+
 async function getWsMap(windowId) {
   return (await getAllWs(WS_MAP_KEY))[windowId] ?? {};
 }
 
 async function setWsMap(windowId, map) {
-  const all = await getAllWs(WS_MAP_KEY);
-  if (Object.keys(map).length) all[windowId] = map;
-  else delete all[windowId];
-  await chrome.storage.local.set({ [WS_MAP_KEY]: all });
+  await mutateWs(WS_MAP_KEY, (all) => {
+    if (Object.keys(map).length) all[windowId] = map;
+    else delete all[windowId];
+  });
 }
 
 async function getWsOrder(windowId) {
@@ -291,10 +308,10 @@ async function getWsOrder(windowId) {
 }
 
 async function setWsOrder(windowId, order) {
-  const all = await getAllWs(WS_ORDER_KEY);
-  if (order.length) all[windowId] = order;
-  else delete all[windowId];
-  await chrome.storage.local.set({ [WS_ORDER_KEY]: all });
+  await mutateWs(WS_ORDER_KEY, (all) => {
+    if (order.length) all[windowId] = order;
+    else delete all[windowId];
+  });
 }
 
 // Mark a workspace most-recently-used in its window (front of the LRU list).
@@ -308,15 +325,11 @@ async function touchWorkspaceOrder(windowId, savedId) {
 async function cleanupWindow(windowId) {
   cancelHydrate(`win:${windowId}`);
   cancelWarm(`win:${windowId}`);
-  const mapAll = await getAllWs(WS_MAP_KEY);
-  if (windowId in mapAll) {
-    delete mapAll[windowId];
-    await chrome.storage.local.set({ [WS_MAP_KEY]: mapAll });
-  }
-  const ordAll = await getAllWs(WS_ORDER_KEY);
-  if (windowId in ordAll) {
-    delete ordAll[windowId];
-    await chrome.storage.local.set({ [WS_ORDER_KEY]: ordAll });
+  for (const key of [WS_MAP_KEY, WS_ORDER_KEY]) {
+    await mutateWs(key, (all) => {
+      if (!(windowId in all)) return false;
+      delete all[windowId];
+    });
   }
   await clearActiveGroup(windowId);
 }
@@ -328,18 +341,23 @@ async function loadedGroupId(windowId, savedId) {
   if (gid == null) return null;
   const g = await chrome.tabGroups.get(gid).catch(() => null);
   if (g && g.windowId === windowId) return gid;
-  // Stale mapping — drop it.
-  const map = await getWsMap(windowId);
-  delete map[savedId];
-  await setWsMap(windowId, map);
+  // Stale mapping — drop it (only if it still points at that dead group).
+  await mutateWs(WS_MAP_KEY, (all) => {
+    if (all[windowId]?.[savedId] !== gid) return false;
+    delete all[windowId][savedId];
+    if (!Object.keys(all[windowId]).length) delete all[windowId];
+  });
   return null;
 }
 
 async function setLoadedGroupId(windowId, savedId, gid) {
-  const map = await getWsMap(windowId);
-  if (gid == null) delete map[savedId];
-  else map[savedId] = gid;
-  await setWsMap(windowId, map);
+  await mutateWs(WS_MAP_KEY, (all) => {
+    const map = all[windowId] ?? {};
+    if (gid == null) delete map[savedId];
+    else map[savedId] = gid;
+    if (Object.keys(map).length) all[windowId] = map;
+    else delete all[windowId];
+  });
 }
 
 /**
@@ -729,8 +747,20 @@ async function restoreGroup(id, windowId = null) {
     windowId = w?.id ?? null;
   }
   if (windowId == null) return; // no window to open into
+  // Opening the same group twice used to stack a second copy of every tab
+  // (and live sync then saved the copies into the active workspace). Skip urls
+  // this window already shows.
+  const open = new Set(
+    snapshotTabs(await visibleTabs(windowId)).map((tab) => tab.url),
+  );
+  const missing = group.tabs.filter((tab) => {
+    if (open.has(tab.url)) return false;
+    open.add(tab.url);
+    return true;
+  });
+  if (!missing.length) return;
   const created = await Promise.all(
-    group.tabs.map((tab) =>
+    missing.map((tab) =>
       chrome.tabs
         .create({ url: lazyUrl(tab), active: false, windowId })
         .catch(() => null),
@@ -952,6 +982,10 @@ async function handleEmptiedWorkspace(windowId, activeId) {
   if (switching.has(windowId)) return;
   switching.add(windowId);
   try {
+    // Several onRemoved handlers can get here for one close; only act if the
+    // workspace is still the active one and still empty.
+    if ((await getActiveGroup(windowId)) !== activeId) return;
+    if ((await activeWorkspaceTabCount(windowId, activeId)) > 0) return;
     // The emptied workspace's tabs are gone; forget its (now-empty) group.
     await closeWorkspaceTabs(windowId, activeId);
 
@@ -978,23 +1012,10 @@ async function handleEmptiedWorkspace(windowId, activeId) {
       return;
     }
 
-    // Nothing loaded — open the next non-empty saved group lazily.
-    const groups = await getGroups();
-    const next = groups.find((g) => g.id !== activeId && g.tabs.length > 0);
-    if (next) {
-      const { gid, tabIds } = await openWorkspaceGroup(next, windowId, {
-        grouped: resolveKeepLoaded(next, await getSettings()),
-      });
-      if (tabIds[0] != null) {
-        await chrome.tabs.update(tabIds[0], { active: true }).catch(() => {});
-      }
-      warmWorkspace(windowId, { gid, tabIds, skipTabId: tabIds[0] ?? null });
-      await touchWorkspaceOrder(windowId, next.id);
-      await setActiveGroup(windowId, next.id);
-    } else {
-      await chrome.tabs.create({ windowId }).catch(() => {});
-      await clearActiveGroup(windowId);
-    }
+    // Nothing else is loaded here. Don't open a saved workspace the user
+    // didn't ask for — that reopened the first saved group (usually the
+    // backup) every time a workspace was closed. Just stop tracking.
+    await clearActiveGroup(windowId);
   } catch (e) {
     console.warn("Tabinet handleEmptiedWorkspace:", e);
     await clearActiveGroup(windowId).catch(() => {});
@@ -1034,11 +1055,36 @@ async function adoptTabIntoActiveGroup(tab) {
  */
 async function reconcileWorkspaces() {
   const alive = new Set((await getGroups()).map((g) => g.id));
+  // A window whose active workspace was deleted stops tracking it first, so
+  // closing its tabs below isn't read as "the workspace was emptied".
+  for (const [windowId, activeId] of Object.entries(await getActiveMap())) {
+    if (!alive.has(activeId)) await clearActiveGroup(Number(windowId));
+  }
   const mapAll = await getAllWs(WS_MAP_KEY);
   for (const [windowId, map] of Object.entries(mapAll)) {
     for (const savedId of Object.keys(map)) {
       if (!alive.has(savedId)) await closeWorkspaceTabs(Number(windowId), savedId);
     }
+  }
+}
+
+/**
+ * A saved workspace was renamed or recoloured (side panel / editor write
+ * straight to storage). Carry that over to its live native groups.
+ *
+ * Restored groups are matched back to their workspace by TITLE after a browser
+ * restart. A live group still wearing the old name matched nothing, so it was
+ * left behind as an orphan and the next switch opened the workspace again —
+ * one extra copy of its tabs per rename.
+ */
+async function retitleWorkspace(savedId, group) {
+  const mapAll = await getAllWs(WS_MAP_KEY);
+  for (const map of Object.values(mapAll)) {
+    const gid = map[savedId];
+    if (gid == null) continue;
+    await chrome.tabGroups
+      .update(gid, { title: group.name, color: colorFor(group.color) })
+      .catch(() => {});
   }
 }
 
@@ -1068,6 +1114,7 @@ chrome.tabs.onCreated.addListener((tab) => {
 chrome.tabs.onRemoved.addListener((_tabId, info) => {
   const wid = info.windowId;
   if (info.isWindowClosing) return; // whole window going away; leave it be
+  if (switching.has(wid)) return; // our own switch / eviction churn
   (async () => {
     const activeId = await getActiveGroup(wid);
     if (!activeId) return;
@@ -1109,9 +1156,17 @@ chrome.windows.onRemoved.addListener((windowId) => {
 // loaded tabs for groups that no longer exist. "tabinet.order" is the storage
 // layer's group index key, which changes on add/remove.
 chrome.storage.onChanged.addListener((changes, areaName) => {
-  if ((areaName === "local" || areaName === "sync") && "tabinet.order" in changes) {
+  if (areaName !== "local" && areaName !== "sync") return;
+  if ("tabinet.order" in changes) {
     reconcileWorkspaces().catch((e) =>
       console.error("Tabinet reconcileWorkspaces:", e),
+    );
+  }
+  for (const [key, { oldValue, newValue }] of Object.entries(changes)) {
+    if (!key.startsWith("tabinet.g.") || !oldValue || !newValue) continue;
+    if (oldValue.name === newValue.name && oldValue.color === newValue.color) continue;
+    retitleWorkspace(newValue.id, newValue).catch((e) =>
+      console.error("Tabinet retitleWorkspace:", e),
     );
   }
 });

@@ -44,6 +44,7 @@ export function install({ navMs = 5, sendMessageWorks = false } = {}) {
   const onCreated = evt();
   const onConnect = evt();
   const storage = { local: {}, sync: {} };
+  const storageChanged = evt();
 
   const clone = (t) => ({ ...t });
 
@@ -89,9 +90,22 @@ export function install({ navMs = 5, sendMessageWorks = false } = {}) {
           for (const k of ks) if (k in storage.local) out[k] = storage.local[k];
           return out;
         },
-        set: async (items) => Object.assign(storage.local, items),
+        set: async (items) => {
+          const changes = {};
+          for (const [k, v] of Object.entries(items)) {
+            changes[k] = { oldValue: structuredClone(storage.local[k]), newValue: structuredClone(v) };
+          }
+          Object.assign(storage.local, items);
+          // Chrome tells listeners after the write, as a later task.
+          setTimeout(() => storageChanged.fire(changes, "local"), 0);
+        },
         remove: async (keys) => {
-          for (const k of [].concat(keys)) delete storage.local[k];
+          const changes = {};
+          for (const k of [].concat(keys)) {
+            if (k in storage.local) changes[k] = { oldValue: storage.local[k] };
+            delete storage.local[k];
+          }
+          if (Object.keys(changes).length) setTimeout(() => storageChanged.fire(changes, "local"), 0);
         },
       },
       sync: {
@@ -99,7 +113,7 @@ export function install({ navMs = 5, sendMessageWorks = false } = {}) {
         set: async () => {},
         remove: async () => {},
       },
-      onChanged: evt(),
+      onChanged: storageChanged,
     },
     windows: {
       getCurrent: async () => ({ id: 1 }),
@@ -231,9 +245,13 @@ export function install({ navMs = 5, sendMessageWorks = false } = {}) {
       },
       remove: async (ids) => {
         for (const id of [].concat(ids)) {
+          const t = tabs.get(id);
+          if (!t) continue;
           ports.get(id)?.close();
           tabs.delete(id);
-          onRemoved.fire(id, { windowId: 1, isWindowClosing: false });
+          // Like Chrome, listeners hear about it as a later task — not inside
+          // remove() — so a caller's guard may already be released by then.
+          setTimeout(() => onRemoved.fire(id, { windowId: t.windowId, isWindowClosing: false }), 0);
         }
         pruneGroups();
       },
