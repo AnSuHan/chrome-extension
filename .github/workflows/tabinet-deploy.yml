@@ -1,8 +1,11 @@
 # Tabinet: test on every PR / push, and on main ship a bumped version to the Chrome Web Store.
 #
 # Flow: `ash-update bump tabinet --note "..."` -> commit -> merge to main
-#       -> tests -> ash-update uploads the zip and submits it for review (PENDING_REVIEW).
-# A push that does not raise manifest.json's version is skipped (not a failure).
+#       -> tests -> ash-update uploads the zip and submits it for review (PENDING_REVIEW)
+#       -> the same zip goes into a GitHub release v<version>, notes = the CHANGELOG entry.
+# A push that does not raise manifest.json's version is skipped (not a failure). Each step
+# decides on its own, so a version that is already in the store but has no release yet
+# still gets its release on the next run.
 #
 # Needs two repo secrets (Settings > Secrets and variables > Actions):
 #   ASH_UPDATE_MODULE_TOKEN     read-only token for AshModule/ash-update-module (private)
@@ -60,6 +63,8 @@ jobs:
     needs: test
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the v<version> tag and GitHub release
     concurrency:
       group: tabinet-deploy
       cancel-in-progress: false
@@ -77,3 +82,9 @@ jobs:
           app: tabinet
           args: ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && '--strict-changelog --dry-run' || '--strict-changelog' }}
           chrome-credentials: ${{ secrets.TABINET_CWS_CREDENTIALS || secrets.ASH_UPDATE_CWS_CREDENTIALS }}
+      - id: release
+        uses: ./.ash-update-module
+        with:
+          app: tabinet-github
+          args: ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) && '--strict-changelog --dry-run' || '--strict-changelog' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
